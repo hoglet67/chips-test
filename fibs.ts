@@ -6,7 +6,14 @@ import { addC64TestCommand } from './fibs-scripts/c64-wlspecial-tests.ts';
 import { addWebpageCommand } from './fibs-scripts/webpage.ts';
 
 export function configure(c: Configurer) {
-    c.addImport({
+    c.addImportOptions({
+        emscripten: {
+            initialMemory: 64 * 1024 * 1024,
+            useFilesystem: true,
+            useClosure: false
+       }
+   });
+   c.addImport({
         name: 'chips',
         url: 'https://github.com/hoglet67/chips',
     });
@@ -64,7 +71,10 @@ export function build(b: Builder) {
     if (b.isLinux() || b.isMacOS()) {
         addAsciiEmulators(b);
     }
-    if (!b.isEmscripten()) {
+    if (b.isEmscripten()) {
+        b.addLinkOptions(['-sFORCE_FILESYSTEM=1']);
+        b.addLinkOptions(['-sLZ4=1']);
+    } else {
         addTests(b);
         addTools(b);
     }
