@@ -17,6 +17,7 @@
 #include "chips/mc6847.h"
 #include "chips/i8255.h"
 #include "chips/m6522.h"
+#include "chips/atommc.h"
 #include "chips/beeper.h"
 #include "chips/clk.h"
 #include "chips/kbd.h"
@@ -79,22 +80,53 @@ static void push_audio(const float* samples, int num_samples, void* user_data) {
     saudio_push(samples, num_samples);
 }
 
-atom_desc_t atom_desc(atom_joystick_type_t joy_type) {
-    return (atom_desc_t) {
-        .joystick_type = joy_type,
-        .audio = {
-            .callback = { .func = push_audio },
-            .sample_rate = saudio_sample_rate(),
-        },
-        .roms = {
-            .abasic = { .ptr=dump_abasic_ic20, .size = sizeof(dump_abasic_ic20) },
-            .afloat = { .ptr=dump_afloat_ic21, .size = sizeof(dump_afloat_ic21) },
-            .dosrom = { .ptr=dump_dosrom_u15, .size = sizeof(dump_dosrom_u15) }
-        },
-        #if defined(CHIPS_USE_UI)
-        .debug = ui_atom_get_debug(&state.ui)
-        #endif
-    };
+atom_desc_t atom_desc(atom_joystick_type_t joy_type, bool atommc_enabled, bool atommc_autoboot) {
+    if (atommc_enabled) {
+
+        return (atom_desc_t) {
+            .joystick_type = joy_type,
+            .audio = {
+                .callback = { .func = push_audio },
+                .sample_rate = saudio_sample_rate(),
+            },
+            .roms = {
+                // The MOS ROM at Fxxx includes two patches:
+                // - the address of the DOS command is changes
+                // - a hook is added to initialize AtoMMC on BREAK
+                .abasic = { .ptr=dump_abasic_patched_ic20, .size = sizeof(dump_abasic_patched_ic20) },
+                // the FP ROM at Dxxx is original (the patched version
+                // is only needed to enable BRAN ROM switching, which
+                // is not (yet) implemented in the emulator.
+                .afloat = { .ptr=dump_afloat_ic21, .size = sizeof(dump_afloat_ic21) },
+                // the DOS ROM at Exxx is replaced by he AtoMMC 3.02 ROM
+                .dosrom = { .ptr=dump_atommc3_u15, .size = sizeof(dump_atommc3_u15) }
+            },
+            .atommc_enabled = true,
+            .atommc_autoboot = atommc_autoboot,
+#if defined(CHIPS_USE_UI)
+            .debug = ui_atom_get_debug(&state.ui)
+#endif
+        };
+    } else {
+
+        return (atom_desc_t) {
+            .joystick_type = joy_type,
+            .audio = {
+                .callback = { .func = push_audio },
+                .sample_rate = saudio_sample_rate(),
+            },
+            .roms = {
+                .abasic = { .ptr=dump_abasic_ic20, .size = sizeof(dump_abasic_ic20) },
+                .afloat = { .ptr=dump_afloat_ic21, .size = sizeof(dump_afloat_ic21) },
+                .dosrom = { .ptr=dump_dosrom_u15, .size = sizeof(dump_dosrom_u15) }
+            },
+            .atommc_enabled = false,
+            .atommc_autoboot = false,
+#if defined(CHIPS_USE_UI)
+            .debug = ui_atom_get_debug(&state.ui)
+#endif
+        };
+    }
 }
 
 void app_init(void) {
@@ -107,7 +139,19 @@ void app_init(void) {
             joy_type = ATOM_JOYSTICKTYPE_MMC;
         }
     }
-    atom_desc_t desc = atom_desc(joy_type);
+    bool atommc_enabled = true;
+    bool atommc_autoboot = false;
+    if (sargs_exists("atommc")) {
+       if (sargs_equals("atommc", "0") || sargs_equals("atommc", "false") || sargs_equals("atommc", "no")) {
+          atommc_enabled = false;
+       }
+    }
+    if (atommc_enabled && sargs_exists("autoboot")) {
+       if (sargs_equals("autoboot", "1") || sargs_equals("autoboot", "true") || sargs_equals("autoboot", "yes")) {
+          atommc_autoboot = true;
+       }
+    }
+    atom_desc_t desc = atom_desc(joy_type, atommc_enabled, atommc_autoboot);
     atom_init(&state.atom, &desc);
     gfx_init(&(gfx_desc_t) {
         .disable_speaker_icon = sargs_exists("disable-speaker-icon"),
@@ -317,7 +361,7 @@ static void ui_save_settings_cb(ui_settings_t* settings) {
 }
 
 static void ui_boot_cb(atom_t* sys) {
-    atom_desc_t desc = atom_desc(sys->joystick_type);
+    atom_desc_t desc = atom_desc(sys->joystick_type, sys->atommc_enabled, sys->atommc_autoboot);
     atom_init(sys, &desc);
 }
 

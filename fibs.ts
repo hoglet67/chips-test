@@ -8,7 +8,7 @@ import { addWebpageCommand } from './fibs-scripts/webpage.ts';
 export function configure(c: Configurer) {
     c.addImport({
         name: 'chips',
-        url: 'https://github.com/floooh/chips',
+        url: 'https://github.com/hoglet67/chips',
     });
     c.addImport({
         name: 'dcimgui',
@@ -202,8 +202,11 @@ function addRoms(b: Builder) {
     const roms = {
         atom: [
             'abasic.ic20',
+            'abasic_patched.ic20',
             'afloat.ic21',
-            'dosrom.u15'
+            'afloat_patched.ic21',
+            'dosrom.u15',
+            'atommc3.u15'
         ],
         bombjack: [
             'bombjack/01_h03t.bin',
